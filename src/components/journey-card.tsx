@@ -1,3 +1,4 @@
+import { fetchSharedBlock, useSharedFields } from '../lib/vunora';
 interface JourneyCardProps {
     title: string;
     companyTitle: string | undefined;
@@ -7,6 +8,8 @@ interface JourneyCardProps {
 }
 
 export function JourneyCard(props: JourneyCardProps) {
+  const sb = fetchSharedBlock('2ffbb2d89756642f');
+  const f = useSharedFields(sb.data);
     return (
         <article>
             <b>{props.title}</b>
@@ -15,7 +18,7 @@ export function JourneyCard(props: JourneyCardProps) {
                 {props.companyTitle && (
                     <>
                         {' '}
-                        at{' '}
+                        {f.text_1 ?? 'at'}{' '}
                         {props.companyUrl ? (
                             <a href={props.companyUrl}>{props.companyTitle}</a>
                         ) : (

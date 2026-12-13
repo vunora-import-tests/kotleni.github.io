@@ -4,6 +4,7 @@ import {DecimalAge} from '@/components/decimal-age';
 import {JourneyCard} from '@/components/journey-card';
 import {Panel} from '@/components/panel';
 import {getKyivTimeZoneInfo} from '@/lib/utils';
+import { fetchPage, useFields, useVunoraEditScope, VunoraSections, type VunoraSectionMap } from '../lib/vunora';
 
 type DetailResolver = () => ReactNode;
 
@@ -72,22 +73,28 @@ const bio = new BioBuilder()
     .build();
 
 export function RootPage() {
+  const { data: cmsPage } = fetchPage('root-page');
+  const f = useFields(cmsPage);
+  useVunoraEditScope(cmsPage, "src/routes/RootPage.tsx");
     useEffect(() => {
         document.title = 'kotleni — about';
     }, []);
 
-    return (
-        <div>
-            <header>
+    const sections: VunoraSectionMap = {
+      header: (f) => (
+        /* vunora-anchor: div[0]/header[0] */
+        <header>
                 <div className="docs-kicker">
-                    <span className="docs-accent">software engineer</span>{' '}
-                    <span>@kotleni</span>
+                    <span className="docs-accent">{f.text_1 ?? 'software engineer'}</span>{' '}
+                    <span>{f.text_2 ?? '@kotleni'}</span>
                 </div>
-                <h1 className="docs-page-title">{bio.fullName}</h1>
-                <p className="docs-lead">{bio.description}</p>
+                <h1 className="docs-page-title">{f.bio_full_name_1 ?? bio.fullName}</h1>
+                <p className="docs-lead">{f.bio_description_1 ?? bio.description}</p>
             </header>
-
-            <Panel title="verbose">
+      ),
+      panel: (f) => (
+        /* vunora-anchor: div[0]/panel[0] */
+        <Panel title={f.panel_title_1 ?? 'verbose'}>
                 <dl className="docs-fields">
                     {bio.details.map(detail => (
                         <div key={detail.title} className="docs-field-row">
@@ -99,8 +106,10 @@ export function RootPage() {
                     ))}
                 </dl>
             </Panel>
-
-            <Panel title="languages">
+      ),
+      panel_2: (f) => (
+        /* vunora-anchor: div[0]/panel[1] */
+        <Panel title={f.panel_title_2 ?? 'languages'}>
                 <div>
                     {bio.languages.map(language => (
                         <span key={language.name} className="docs-chip">
@@ -113,32 +122,39 @@ export function RootPage() {
                     ))}
                 </div>
             </Panel>
-
-            <Panel title="journey">
+      ),
+      panel_3: (f) => (
+        /* vunora-anchor: div[0]/panel[2] */
+        <Panel title={f.panel_title_3 ?? 'journey'}>
                 <div className="docs-list">
                     <JourneyCard
-                        title="Android&iOS Developer"
+                        title={f.journeycard_title_1 ?? 'Android&iOS Developer'}
                         companyTitle="AppLead Pro & VIPAPP & Gravity"
                         companyUrl={undefined}
                         workingDates="jan 2019 - dec 2024"
-                        description="For more than four years, I was deeply immersed in native mobile development. This foundational chapter of my career was spent building, launching, and maintaining robust applications for both Android (Kotlin) and iOS (Swift)."
+                        description={f.journeycard_description_1 ?? 'For more than four years, I was deeply immersed in native mobile development. This foundational chapter of my career was spent building, launching, and maintaining robust applications for both Android (Kotlin) and iOS (Swift).'}
                     />
                     <JourneyCard
-                        title="Full-stack Developer"
+                        title={f.journeycard_title_2 ?? 'Full-stack Developer'}
                         companyTitle="Freelance"
                         companyUrl={undefined}
                         workingDates="nov 2024 - now"
-                        description="As a freelance developer, I take full ownership of building modern web applications. I use a powerful stack including React, Node.js, and TypeScript to deliver production-ready code for my clients."
+                        description={f.journeycard_description_2 ?? 'As a freelance developer, I take full ownership of building modern web applications. I use a powerful stack including React, Node.js, and TypeScript to deliver production-ready code for my clients.'}
                     />
                     <JourneyCard
-                        title="React Developer"
+                        title={f.journeycard_title_3 ?? 'React Developer'}
                         companyTitle="Intetics Team"
                         companyUrl="https://intetics.com/"
                         workingDates="nov 2024 - now"
-                        description="Developing responsive web applications for various clients using React and Next.js. Focused mostly on front-end (mobile-first), integration with APIs, state management, and performance optimization."
+                        description={f.journeycard_description_3 ?? 'Developing responsive web applications for various clients using React and Next.js. Focused mostly on front-end (mobile-first), integration with APIs, state management, and performance optimization.'}
                     />
                 </div>
             </Panel>
+      ),
+    }
+    return (
+        <div>
+            <VunoraSections page={cmsPage} fields={f} sections={sections} fallback={['header', 'panel', 'panel_2', 'panel_3']} />
         </div>
     );
 }

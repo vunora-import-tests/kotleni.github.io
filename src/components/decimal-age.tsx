@@ -1,10 +1,13 @@
 import {useEffect, useState} from 'react';
+import { fetchSharedBlock, useSharedFields } from '../lib/vunora';
 
 interface DecimalAgeProps {
     birthDate: string;
 }
 
 export const DecimalAge = ({birthDate}: DecimalAgeProps) => {
+  const sb = fetchSharedBlock('4fd7eee801f31fdd');
+  const f = useSharedFields(sb.data);
     const [age, setAge] = useState<string | null>(null);
 
     useEffect(() => {
@@ -28,5 +31,5 @@ export const DecimalAge = ({birthDate}: DecimalAgeProps) => {
 
     if (!age) return null;
 
-    return <span title="Detailed age as decimal number.">{age}</span>;
+    return <span title={f.span_title_1 ?? 'Detailed age as decimal number.'}>{age}</span>;
 };
