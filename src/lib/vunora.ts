@@ -6,7 +6,7 @@
 const BAKED_API_URL = "https://vunora-app-44113998507.us-east4.run.app"
 const BAKED_WEBSITE_ID = "178"
 const BAKED_PUBLISHABLE_KEY = "vnr_pk_3230b876c6b76b8b0cbf3b771c67976cc725d54d3bb3d689"
-const BAKED_SITE_URL = null
+const BAKED_SITE_URL = "https://it-vite-kotleni.vercel.app"
 const BAKED_CONSENT = null
 export const vunoraConsentSignal = (): string | null => BAKED_CONSENT
 const VUNORA_ENV = (import.meta as { env?: Record<string, string | undefined> }).env ?? {}
@@ -448,23 +448,9 @@ type FieldProxy = {
   [k: string]: string | undefined
   // This site's field names, so a read such as `f.heading_1` type-checks where the
   // site's tsconfig sets noPropertyAccessFromIndexSignature.
-  bio_description_1?: string
-  bio_full_name_1?: string
   heading_1?: string
-  journeycard_description_1?: string
-  journeycard_description_2?: string
-  journeycard_description_3?: string
-  journeycard_title_1?: string
-  journeycard_title_2?: string
-  journeycard_title_3?: string
-  links_intro_1?: string
-  panel_title_1?: string
-  panel_title_2?: string
-  panel_title_3?: string
   para_1?: string
-  span_title_1?: string
   text_1?: string
-  text_2?: string
 }
 
 export type VunoraGlobal = {
