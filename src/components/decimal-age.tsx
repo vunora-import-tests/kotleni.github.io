@@ -1,11 +1,14 @@
 import {useEffect, useState} from 'react';
 import { fetchSharedBlock, useSharedFields } from '../lib/vunora';
+import { fetchPage, useVunoraEditScope } from '../lib/vunora';
 
 interface DecimalAgeProps {
     birthDate: string;
 }
 
 export const DecimalAge = ({birthDate}: DecimalAgeProps) => {
+  const { data: cmsPage } = fetchPage('root-page');
+  useVunoraEditScope(cmsPage, "src/components/decimal-age.tsx");
   const sb = fetchSharedBlock('4fd7eee801f31fdd');
   const f = useSharedFields(sb.data);
     const [age, setAge] = useState<string | null>(null);
