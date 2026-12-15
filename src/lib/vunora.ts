@@ -448,9 +448,23 @@ type FieldProxy = {
   [k: string]: string | undefined
   // This site's field names, so a read such as `f.heading_1` type-checks where the
   // site's tsconfig sets noPropertyAccessFromIndexSignature.
+  bio_description_1?: string
+  bio_full_name_1?: string
   heading_1?: string
+  journeycard_description_1?: string
+  journeycard_description_2?: string
+  journeycard_description_3?: string
+  journeycard_title_1?: string
+  journeycard_title_2?: string
+  journeycard_title_3?: string
+  links_intro_1?: string
+  panel_title_1?: string
+  panel_title_2?: string
+  panel_title_3?: string
   para_1?: string
+  span_title_1?: string
   text_1?: string
+  text_2?: string
 }
 
 export type VunoraGlobal = {
