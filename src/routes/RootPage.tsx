@@ -88,8 +88,8 @@ export function RootPage() {
                     <span className="docs-accent">{f.text_1 ?? 'software engineer'}</span>{' '}
                     <span>{f.text_2 ?? '@kotleni'}</span>
                 </div>
-                <h1 className="docs-page-title">{f.bio_full_name_1 ?? bio.fullName}</h1>
-                <p className="docs-lead">{f.bio_description_1 ?? bio.description}</p>
+                <h1 className="docs-page-title">{bio.fullName}</h1>
+                <p className="docs-lead">{bio.description}</p>
             </header>
       ),
       panel: (f) => (
