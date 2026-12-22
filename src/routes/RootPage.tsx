@@ -86,7 +86,7 @@ export function RootPage() {
         <header>
                 <div className="docs-kicker">
                     <span className="docs-accent">{f.text_1 ?? 'software engineer'}</span>{' '}
-                    <span>{f.text_2 ?? '@kotleni (Walk 22 Dec repo)'}</span>
+                    <span>{f.text_2 ?? '@kotleni'}</span>
                 </div>
                 <h1 className="docs-page-title">{bio.fullName}</h1>
                 <p className="docs-lead">{bio.description}</p>
