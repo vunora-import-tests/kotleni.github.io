@@ -544,6 +544,7 @@ function vunoraStoreHook(subscribe: (onChange: () => void) => () => void, versio
 // ── The browser's first render draws what the server drew ────────────────
 const vunoraSeedIds = new WeakMap<object, string>()
 const vunoraSeedValues = new Map<string, unknown>()
+const vunoraLoadedPages = new WeakMap<object, unknown>()
 
 function vunoraTagSeed(value: unknown, id: string): void {
   if (value !== null && typeof value === 'object') vunoraSeedIds.set(value, id)
@@ -596,6 +597,8 @@ const useVunoraHydrationView: <T>(value: T) => T =
           useVunoraSeedOut(id === undefined ? undefined : instance, value)
           return id !== undefined && !VUNORA_SEEDS_PAGE ? (null as unknown as T) : value
         }
+        const loaded = hydrating && value !== null && typeof value === 'object' ? vunoraLoadedPages.get(value as unknown as object) : undefined
+        if (loaded !== undefined) return loaded as unknown as T
         if (id === undefined) return value
         const seeded = vunoraSeedFor(instance ?? id)
         return (seeded === undefined ? null : seeded) as unknown as T
@@ -999,6 +1002,7 @@ export const useVunoraEditScope: (page: VunoraPage | null, sourceFile: string) =
   typeof window === 'undefined'
     ? function serverVunoraEditScope(): void {}
     : function useVunoraEditScopeClient(page: VunoraPage | null, sourceFile: string): void {
+        useVunoraContentStore()
         const editRef = page && page.id ? `pages:${page.id}` : null
         React.useEffect(() => {
           if (!editRef || !sourceFile || !isVunoraPreview()) return
@@ -1475,13 +1479,19 @@ const useDraftSections: (pageId: string | undefined, initial: unknown) => unknow
   return draft === undefined ? initial : draft
 }
 
+const useVunoraSectionsPage: (page: VunoraPage | null) => VunoraPage | null = VUNORA_SEEDS_PAGE
+  ? function vunoraSeededPage(page: VunoraPage | null): VunoraPage | null {
+      return page
+    }
+  : useVunoraHydrationView
+
 export function VunoraSections(props: {
   page: VunoraPage | null
   fields?: FieldProxy
   sections: VunoraSectionMap
   fallback: string[]
 }): React.ReactElement {
-  const live = useLivePreview(props.page)
+  const live = useLivePreview(useVunoraSectionsPage(props.page))
   const pageId = live && live.id !== undefined && live.id !== null ? String(live.id) : undefined
   const list = useDraftSections(pageId, live?.sections)
   const instances = resolveVunoraSections(list, Object.keys(props.sections), props.fallback)
@@ -1839,23 +1849,106 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 export { subscribeToVunoraContent }
 const cache = new Map<string, VunoraPage | null>()
 
+async function vunoraReadPage(slug: string, locale: string | undefined): Promise<VunoraPage | null> {
+  const url =
+    `${API_URL}/api/pages?where[slug][equals]=${encodeURIComponent(slug)}` +
+    `&where[website][equals]=${encodeURIComponent(String(WEBSITE_ID))}` +
+    (locale ? `&locale=${encodeURIComponent(locale)}&fallback-locale=none` : '')
+  const j = await vunoraReadJson<{ docs?: VunoraPage[] }>(url)
+  return vunoraWithDefaultRows(slug, locale, j?.docs?.[0] ?? null, (base) => vunoraReadPageDoc(slug, base))
+}
+
+const VUNORA_LOADED_START = '{"vunoraReads":'
+const vunoraLoadedTexts = new Map<string, Record<string, unknown>>()
+function vunoraLoadedReads(text: unknown): Record<string, unknown> | null {
+  if (typeof text !== 'string' || text.indexOf(VUNORA_LOADED_START) !== 0) return null
+  const held = vunoraLoadedTexts.get(text)
+  if (held) return held
+  let reads: Record<string, unknown> = {}
+  try {
+    reads = (JSON.parse(text) as { vunoraReads: Record<string, unknown> }).vunoraReads
+  } catch {
+    reads = {}
+  }
+  if (vunoraLoadedTexts.size >= 20) vunoraLoadedTexts.delete(vunoraLoadedTexts.keys().next().value as string)
+  vunoraLoadedTexts.set(text, reads)
+  return reads
+}
+
+const vunoraLoadedViews = new WeakMap<object, unknown>()
+function vunoraLoadedView<T extends object>(value: T, loaded: T): T {
+  const view = (vunoraLoadedViews.get(value) as T | undefined) ?? { ...value }
+  vunoraLoadedViews.set(value, view)
+  vunoraLoadedPages.set(view, loaded)
+  return view
+}
+
 export function fetchPage(
   slug: string,
-  opts: { locale?: string | undefined } = {},
+  opts: { locale?: string | undefined; loaded?: string | null | undefined } = {},
 ): { data: VunoraPage | null; settled: boolean; unavailable: boolean } {
   const key = `${slug}:${opts.locale ?? 'default'}`
-  if (!API_URL || !WEBSITE_ID || vunoraOwnLanguage(opts.locale)) {
+  const loaded = (opts.loaded === undefined
+    ? undefined
+    : (vunoraLoadedReads(opts.loaded)?.['page|' + key] ?? null)) as VunoraPage | null | undefined
+  if (loaded !== undefined && typeof window === 'undefined') return { data: loaded, settled: true, unavailable: false }
+  const read = vunoraPageRead(slug, opts.locale)
+  if (loaded && read.data) read.data = vunoraLoadedView(read.data, loaded)
+  else if (loaded && !cache.has(key)) read.data = loaded
+  return read
+}
+
+function vunoraPageRead(slug: string, locale: string | undefined): { data: VunoraPage | null; settled: boolean; unavailable: boolean } {
+  const key = `${slug}:${locale ?? 'default'}`
+  if (!API_URL || !WEBSITE_ID || vunoraOwnLanguage(locale)) {
     cache.set(key, null)
     return { data: null, settled: true, unavailable: false }
   }
-  const url =
-    `${API_URL}/api/pages?where[slug][equals]=${encodeURIComponent(slug)}` +
-    `&where[website][equals]=${encodeURIComponent(WEBSITE_ID)}` +
-    (opts.locale ? `&locale=${encodeURIComponent(opts.locale)}&fallback-locale=none` : '')
-  return vunoraUnavailable('page', key, vunoraRead('page', cache, key, async () => {
-    const j = await vunoraReadJson<{ docs?: VunoraPage[] }>(url)
-    return vunoraWithDefaultRows(slug, opts.locale, j?.docs?.[0] ?? null, (base) => vunoraReadPageDoc(slug, base))
-  }))
+  return vunoraUnavailable('page', key, vunoraRead('page', cache, key, () => vunoraReadPage(slug, locale)))
+}
+
+async function vunoraLoaderRead<T>(
+  id: string,
+  serverRead: () => Promise<T | null>,
+  browserRead: () => { data: T | null; settled: boolean },
+): Promise<T | null> {
+  if (typeof window !== 'undefined') {
+    if (!browserRead().settled) await vunoraInflight.get(id)
+    return browserRead().data
+  }
+  const failed = vunoraFailures.get(id)
+  if (failed) {
+    if (Date.now() - failed.at < vunoraBackoffMs(failed.count)) return null
+    vunoraFailures.set(id, { ...failed, at: Date.now() })
+  }
+  try {
+    const value = await serverRead()
+    vunoraFailures.delete(id)
+    return value
+  } catch (err) {
+    if (!vunoraFailures.has(id) && vunoraFailures.size >= 500) {
+      vunoraFailures.delete(vunoraFailures.keys().next().value as string)
+    }
+    vunoraFailures.set(id, { at: Date.now(), count: (failed?.count ?? 0) + 1, outage: vunoraIsOutage(err) })
+    return null
+  }
+}
+
+async function vunoraLoaderText(reads: Array<[id: string, answer: Promise<unknown>]>): Promise<string | null> {
+  const answers = await Promise.all(reads.map(async ([id, answer]) => [id, await answer] as const))
+  const found = answers.filter(([, answer]) => answer !== null && answer !== undefined)
+  return found.length > 0 ? JSON.stringify({ vunoraReads: Object.fromEntries(found) }) : null
+}
+
+export async function loadPage(
+  slug: string,
+  opts: { locale?: string | undefined } = {},
+): Promise<string | null> {
+  if (!API_URL || !WEBSITE_ID || vunoraOwnLanguage(opts.locale)) return null
+  const id = 'page|' + `${slug}:${opts.locale ?? 'default'}`
+  return vunoraLoaderText([
+    [id, vunoraLoaderRead(id, () => vunoraReadPage(slug, opts.locale), () => vunoraPageRead(slug, opts.locale))],
+  ])
 }
 
 function vunoraUnavailable<R extends { data: unknown; settled: boolean }>(
