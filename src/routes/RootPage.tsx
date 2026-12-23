@@ -77,7 +77,7 @@ export function RootPage() {
   const f = useFields(cmsPage);
   useVunoraEditScope(cmsPage, "src/routes/RootPage.tsx");
     useEffect(() => {
-        document.title = 'kotleni — about';
+        document.title = 'kotleni about, walk three';
     }, []);
 
     const sections: VunoraSectionMap = {
@@ -85,7 +85,7 @@ export function RootPage() {
         /* vunora-anchor: div[0]/header[0] */
         <header>
                 <div className="docs-kicker">
-                    <span className="docs-accent">{f.text_1 ?? 'software engineer'}</span>{' '}
+                    <span className="docs-accent">{f.text_1 ?? 'software engineer (walk three)'}</span>{' '}
                     <span>{f.text_2 ?? '@kotleni'}</span>
                 </div>
                 <h1 className="docs-page-title">{bio.fullName}</h1>
