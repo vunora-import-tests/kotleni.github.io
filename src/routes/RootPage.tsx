@@ -94,7 +94,7 @@ export function RootPage() {
       ),
       panel: (f) => (
         /* vunora-anchor: div[0]/panel[0] */
-        <Panel title={f.panel_title_1 ?? 'verbose'}>
+        <Panel title={f.panel_title_1 ?? 'verbose (Walk two)'}>
                 <dl className="docs-fields">
                     {bio.details.map(detail => (
                         <div key={detail.title} className="docs-field-row">
