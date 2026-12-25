@@ -125,7 +125,7 @@ export function RootPage() {
       ),
       panel_3: (f) => (
         /* vunora-anchor: div[0]/panel[2] */
-        <Panel title={f.panel_title_3 ?? 'journey'}>
+        <Panel title={f.panel_title_3 ?? 'work history'}>
                 <div className="docs-list">
                     <JourneyCard
                         title={f.journeycard_title_1 ?? 'Android&iOS Developer'}
