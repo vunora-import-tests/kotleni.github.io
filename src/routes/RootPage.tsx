@@ -109,7 +109,7 @@ export function RootPage() {
       ),
       panel_2: (f) => (
         /* vunora-anchor: div[0]/panel[1] */
-        <Panel title={f.panel_title_2 ?? 'languages I speak'}>
+        <Panel title={f.panel_title_2 ?? 'languages'}>
                 <div>
                     {bio.languages.map(language => (
                         <span key={language.name} className="docs-chip">
@@ -125,7 +125,7 @@ export function RootPage() {
       ),
       panel_3: (f) => (
         /* vunora-anchor: div[0]/panel[2] */
-        <Panel title={f.panel_title_3 ?? 'work history'}>
+        <Panel title={f.panel_title_3 ?? 'journey'}>
                 <div className="docs-list">
                     <JourneyCard
                         title={f.journeycard_title_1 ?? 'Android&iOS Developer'}
