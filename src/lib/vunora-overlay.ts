@@ -524,10 +524,16 @@ function __vunoraPaintFieldValue(collection: string, docId: string, fieldName: s
     }
   }
   var painted = 0
+  var last = __vunoraLastPainted[tag]
+  __vunoraLastPainted[tag] = value
   for (var pi = 0; pi < targets.length; pi++) {
     var pel = targets[pi]
     if (!pel || pel.getAttribute('data-vunora-editing') === '1') continue
     if (!__vunoraInBody(pel)) continue
+    if (__vunoraPaintSplitWords(pel, tag, value, last)) {
+      painted++
+      continue
+    }
     if (__vunoraPaintsWhole(pel, tag)) {
       __vunoraSetWords(pel, value, tag)
       painted++
@@ -539,6 +545,42 @@ function __vunoraPaintFieldValue(collection: string, docId: string, fieldName: s
     painted++
   }
   return painted
+}
+
+var __vunoraLastPainted: { [k: string]: string } = {}
+
+function __vunoraPaintSplitWords(el: Element, tag: string, value: string, last: string | undefined) {
+  if (el.childNodes.length < 2) return false
+  var shown = __vunoraNorm(el.textContent || '')
+  if (!shown) return false
+  var said = [value].concat(__vunoraEarlierWords[tag] || [])
+  if (last !== undefined) said.push(last)
+  var fields = __vunoraElementTextFields(el, tag)
+  for (var f = 0; f < fields.length; f++) {
+    var field = fields[f]
+    if (!field) continue
+    if (field.tag !== tag) return false
+    said.push(field.value)
+  }
+  var known = false
+  for (var s = 0; s < said.length; s++) if (__vunoraNorm(said[s]) === shown) known = true
+  if (!known) return false
+  var keep: any = null
+  var nodes = __vunoraTextChildren(el)
+  for (var n = 0; n < nodes.length; n++) {
+    var words = __vunoraNorm(nodes[n].nodeValue || '')
+    if (words === shown) return false
+    if (words && !keep) keep = nodes[n]
+  }
+  if (!keep) return false
+  if (shown === __vunoraNorm(value)) return true
+  var walker = document.createTreeWalker(el, 4)
+  for (var piece = walker.nextNode(); piece; piece = walker.nextNode()) {
+    if (piece !== keep) piece.nodeValue = ''
+  }
+  keep.nodeValue = value
+  keep.__vunoraFieldTag = tag
+  return true
 }
 
 function __vunoraIsAttrAnchor(anchor: string | null) {
@@ -1571,9 +1613,13 @@ var __vunoraCanvasLockedList: string[] = []
 var __vunoraCanvasFlips: Record<string, any> = {}
 var __vunoraCanvasDropEl: Element | null = null
 var __vunoraLastCanvasDropKey: string | null = null
+var __vunoraCanvasWidgetDrag: any = null
 var __VUNORA_CANVAS_VOID_TAGS = '|area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr|'
+var __VUNORA_CANVAS_SOLID_TAGS = '|audio|button|canvas|dt|h1|h2|h3|h4|h5|h6|iframe|label|legend|object|p|picture|pre|select|summary|svg|textarea|video|'
+var __VUNORA_CANVAS_WORD_TAGS = '|a|abbr|b|cite|code|em|i|kbd|mark|q|s|small|span|strong|sub|sup|time|u|'
 // ── Native reorder drag state ──
 var __VUNORA_CANVAS_DRAG_THRESHOLD = 4
+var __VUNORA_CANVAS_DRAG_EDGE = 60
 var __vunoraCanvasDragAllowed = true
 var __vunoraCanvasDragPage: any = null
 var __vunoraCanvasNativeDrag: any = null
@@ -1696,6 +1742,15 @@ function __vunoraCanvasPaint(el: any) {
   return color.slice(0, 64)
 }
 
+function __vunoraCanvasIsButton(el: any, tagName: string, rect: any) {
+  if (tagName !== 'a' && tagName !== 'button') return false
+  var words = String(el.textContent || '').trim()
+  if (!words || words.length > 40 || rect.width > 480 || rect.height > 90) return false
+  var paint = ''
+  try { paint = __vunoraCanvasPaint(el) } catch (e) { /* noop */ }
+  return !!paint && !/[,/]\s*0?\.[0-8]\d*\)$/.test(paint)
+}
+
 function __vunoraCanvasUnderlay(el: any) {
   for (var i = 0; i < el.children.length && i < 4; i++) {
     var kid = el.children[i]
@@ -1778,6 +1833,7 @@ function __vunoraCanvasNodes() {
     }
     var ground = __vunoraCanvasGround(el, grounds)
     if (ground && ground !== pageGround) out.ground = ground
+    if (__vunoraCanvasIsButton(el, tagName, rect)) out.button = true
     var widget = String(el.getAttribute('data-vunora-widget') || '')
     if (/^[a-z][a-z0-9-]{0,63}$/.test(widget)) out.widget = widget
     if (el.hasAttribute('data-vunora-placement')) out.placement = true
@@ -1799,7 +1855,7 @@ function __vunoraPostCanvasTree() {
       ':' + String(n.text || '') + ':' + String(n.domId || '') + ':' + String(n.className || '') +
       ':' + String(n.fullText || '') +
       ':' + String(n.widget || '') + ':' + (n.placement ? 'p' : '') +
-      ':' + String(n.classes || '') + ':' + String(n.ground || '')
+      ':' + String(n.classes || '') + ':' + String(n.ground || '') + ':' + (n.button ? 'b' : '')
   }
   if (key === __vunoraLastCanvasTreeKey) return
   __vunoraLastCanvasTreeKey = key
@@ -2115,9 +2171,16 @@ function __vunoraApplyEditorStyles(css: string, classes: Array<{ key: string; na
 
 // ── Canvas drag and drop ──
 
-function __vunoraCanvasIsVoidTag(tagName: string) {
-  if (!tagName) return false
-  return __VUNORA_CANVAS_VOID_TAGS.indexOf('|' + tagName + '|') !== -1
+function __vunoraHoldsNoParts(el: Element): boolean {
+  var tag = '|' + String(el.tagName || '').toLowerCase() + '|'
+  if ((__VUNORA_CANVAS_VOID_TAGS + __VUNORA_CANVAS_SOLID_TAGS).indexOf(tag) !== -1) return true
+  if (__VUNORA_CANVAS_WORD_TAGS.indexOf(tag) === -1) return false
+  for (var i = 0; i < el.children.length; i++) {
+    var child = el.children[i]
+    if (!child) continue
+    if (/^(h[1-6]|p|pre)$/i.test(child.tagName) || !__vunoraHoldsNoParts(child)) return false
+  }
+  return true
 }
 
 function __vunoraClearCanvasDropIndicator() {
@@ -2133,6 +2196,7 @@ function __vunoraClearCanvasDropIndicator() {
   }
   __vunoraCanvasDropEl = null
   __vunoraLastCanvasDropKey = null
+  __vunoraCanvasWidgetDrag = null
 }
 
 function __vunoraApplyCanvasDropIndicator(el: Element | null, position: string | null) {
@@ -2146,7 +2210,7 @@ function __vunoraApplyCanvasDropIndicator(el: Element | null, position: string |
   __vunoraCanvasDropEl = el
 }
 
-function __vunoraResolveCanvasDrop(x: number, y: number) {
+function __vunoraCanvasElementAt(x: number, y: number): Element | null {
   if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return null
   var hit
   try { hit = document.elementFromPoint(x, y) } catch (e) { return null }
@@ -2156,13 +2220,57 @@ function __vunoraResolveCanvasDrop(x: number, y: number) {
   if (!el) return null
   var anchor = el.getAttribute('data-vunora-anchor') || ''
   if (!anchor || anchor.length > __VUNORA_CANVAS_MAX_ANCHOR) return null
+  return el
+}
+
+function __vunoraCanvasSectionOf(el: Element): Element | null {
+  if (!__vunoraCanvasDragPage) return null
+  var top: Element | null = null
+  for (var up: Element | null = el; up; up = __vunoraCanvasParentEl(up)) {
+    if (__vunoraInPageFile(up)) return top
+    if (__vunoraIsPageSection(up)) return up
+    top = up
+  }
+  return null
+}
+
+function __vunoraCanvasNearestSection(el: Element, x: number, y: number): Element | null {
+  if (!__vunoraCanvasDragPage) return null
+  for (var up: Element | null = el; up; up = __vunoraCanvasParentEl(up)) if (__vunoraIsPageSection(up)) return null
+  var found: any = null
+  var least = Infinity
+  var held = 0
+  __vunoraCanvasDragPage.parts.forEach(function (named: any) {
+    var part = __vunoraAnchorElement(named.anchor, named.occurrence)
+    var rect = part && el.contains(part) ? __vunoraCanvasRect(part) : null
+    if (!part || !rect || !(rect.height > 0)) return
+    held++
+    var away = Math.max(rect.y - y, y - rect.y - rect.height, 0)
+    if (away < least || (away === least && part.contains(found))) { found = part; least = away }
+  })
+  var parent = __vunoraCanvasParentEl(el)
+  if (!found || (held < 2 && parent && __vunoraInPageFile(el) && __vunoraInPageFile(parent))) return null
+  var home = __vunoraCanvasParentEl(found)
+  return home ? __vunoraNearestCanvasChild(home, x, y) : found
+}
+
+function __vunoraResolveCanvasDrop(x: number, y: number) {
+  var el = __vunoraCanvasElementAt(x, y)
+  if (!el) return null
+  var section = __vunoraCanvasSectionOf(el) || __vunoraCanvasNearestSection(el, x, y)
+  if (section) el = section
+  else for (var up: Element | null = el; up; up = __vunoraCanvasParentEl(up)) if (__vunoraHoldsNoParts(up)) el = up
+  var anchor = el.getAttribute('data-vunora-anchor') || ''
+  if (anchor.length > __VUNORA_CANVAS_MAX_ANCHOR) return null
   var rect = __vunoraCanvasRect(el)
   if (!rect) return null
-  var tagName = String(el.tagName || '').toLowerCase()
-  var canTakeChild = !__vunoraCanvasIsVoidTag(tagName)
+  var canTakeChild = !section && !__vunoraHoldsNoParts(el)
   if (!(rect.height > 0)) return { el: el, anchor: anchor, position: 'before' }
   var offset = y - rect.y
   if (!canTakeChild) {
+    var topSeen = rect.y >= 0 && rect.y < window.innerHeight
+    var endSeen = rect.y + rect.height > 0 && rect.y + rect.height <= window.innerHeight
+    if (topSeen !== endSeen) return { el: el, anchor: anchor, position: topSeen ? 'before' : 'after' }
     return { el: el, anchor: anchor, position: offset < rect.height / 2 ? 'before' : 'after' }
   }
   var band = Math.min(__VUNORA_CANVAS_DROP_EDGE, rect.height / 4)
@@ -2211,10 +2319,15 @@ function __vunoraCanvasMovable(el: Element): boolean {
   var parentEl = __vunoraCanvasParentEl(el)
   var page = __vunoraCanvasDragPage
   if (!page) return !!parentEl
-  if (parentEl && __vunoraInPageFile(el) && __vunoraInPageFile(parentEl)) return true
+  return !!(parentEl && __vunoraInPageFile(el) && __vunoraInPageFile(parentEl)) || __vunoraIsPageSection(el)
+}
+
+function __vunoraIsPageSection(el: Element): boolean {
+  var anchor = el.getAttribute('data-vunora-anchor') || ''
   var copy = __vunoraAnchorOccurrence(el) || 0
-  for (var i = 0; i < page.parts.length; i++) {
-    if (page.parts[i].anchor === anchor && page.parts[i].occurrence === copy) return true
+  var parts = __vunoraCanvasDragPage ? __vunoraCanvasDragPage.parts : []
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i].anchor === anchor && parts[i].occurrence === copy) return true
   }
   return false
 }
@@ -2237,13 +2350,58 @@ function __vunoraCanvasLift(from: Element): Element | null {
 }
 
 function __vunoraResolveCanvasReorder(x: number, y: number, drag: any) {
-  var resolved = __vunoraResolveCanvasDrop(x, y)
-  var el: Element | null = resolved ? resolved.el : null
-  while (el && __vunoraCanvasParentEl(el) !== drag.parentEl) el = __vunoraCanvasParentEl(el)
-  if (!el || el === drag.el || !__vunoraCanvasMovable(el)) return null
+  var over: Element | null = __vunoraCanvasElementAt(x, y)
+  var source: Element | null = drag.el
+  while (over && source && !source.contains(over)) {
+    var parentEl = __vunoraCanvasParentEl(source)
+    if (!parentEl || parentEl.contains(over)) break
+    source = parentEl
+  }
+  if (!over || !source || !__vunoraCanvasMovable(source)) {
+    source = drag.el
+    while (source && !__vunoraIsPageSection(source)) source = __vunoraCanvasParentEl(source)
+    over = source ? __vunoraCanvasParentEl(source) : null
+  }
+  if (!source || !over || source.contains(over)) return null
+  var home = __vunoraCanvasParentEl(source)
+  var el: Element | null = over
+  while (el && el !== home && __vunoraCanvasParentEl(el) !== home) el = __vunoraCanvasParentEl(el)
+  if (el && el === home) el = __vunoraNearestCanvasChild(home, x, y)
+  if (!el || el === source || !__vunoraCanvasMovable(el)) return null
   var rect = __vunoraCanvasRect(el)
   if (!rect) return null
-  return { el: el, edge: !(rect.height > 0) || y - rect.y < rect.height / 2 ? 'before' : 'after' }
+  var from = __vunoraCanvasRect(source)
+  var beside = !!from && from.x !== rect.x && from.y < rect.y + rect.height / 2 && rect.y < from.y + from.height / 2
+  if (!beside) {
+    var above = !(rect.height > 0) || y - rect.y < rect.height / 2
+    return { source: source, el: el, edge: above ? 'before' : 'after', line: above ? 'before' : 'after' }
+  }
+  var left = x - rect.x < rect.width / 2
+  var rtl = !!home && window.getComputedStyle(home).direction === 'rtl'
+  return { source: source, el: el, edge: left === rtl ? 'after' : 'before', line: left ? 'left' : 'right' }
+}
+
+function __vunoraNearestCanvasChild(home: Element, x: number, y: number): Element | null {
+  var best: Element | null = null
+  var least = Infinity
+  var parts = home.querySelectorAll('[data-vunora-anchor]')
+  for (var i = 0; i < parts.length; i++) {
+    var part = parts[i]
+    if (!part || __vunoraCanvasParentEl(part) !== home) continue
+    if (
+      __vunoraCanvasDragPage && !__vunoraInPageFile(part) && !__vunoraIsPageSection(part) &&
+      !part.hasAttribute('data-vunora-canvas-added')
+    ) continue
+    var rect = __vunoraCanvasRect(part)
+    if (!rect || (!rect.width && !rect.height)) continue
+    var away =
+      Math.max(rect.x - x, 0, x - rect.x - rect.width) + Math.max(rect.y - y, 0, y - rect.y - rect.height)
+    if (away < least) {
+      least = away
+      best = part
+    }
+  }
+  return best
 }
 
 function __vunoraPostCanvasReorder(source: Element, target: Element, edge: string) {
@@ -2259,6 +2417,52 @@ function __vunoraPostCanvasReorder(source: Element, target: Element, edge: strin
   if (sourceCopy !== null) move.sourceOccurrence = sourceCopy
   if (targetCopy !== null) move.targetOccurrence = targetCopy
   __vunoraPost(out, 'vunora-canvas-reorder', move)
+}
+
+function __vunoraTrackCanvasDrag(drag: any) {
+  var y = Math.min(Math.max(drag.y, 1), window.innerHeight - 1)
+  var slot = __vunoraResolveCanvasReorder(drag.x, y, drag)
+  drag.target = slot
+  __vunoraApplyCanvasDropIndicator(slot ? slot.el : null, slot ? slot.line : null)
+}
+
+function __vunoraDragScroller(el: Element): Element {
+  var box = el.parentElement
+  while (box && box !== document.body && box !== document.documentElement) {
+    if (box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(window.getComputedStyle(box).overflowY)) return box
+    box = box.parentElement
+  }
+  return document.scrollingElement || document.documentElement
+}
+
+function __vunoraScrollCanvasDrag(drag: any) {
+  if (drag.scrolling) return
+  drag.scrolling = true
+  var last = 0
+  var step = function (now: number) {
+    var up = __VUNORA_CANVAS_DRAG_EDGE - drag.y
+    var down = drag.y - (window.innerHeight - __VUNORA_CANVAS_DRAG_EDGE)
+    var near = Math.min(Math.max(up, down), __VUNORA_CANVAS_DRAG_EDGE)
+    var widget = __vunoraCanvasWidgetDrag === drag
+    var beside = widget && (drag.x < 0 || drag.x > window.innerWidth || drag.y < 0 || drag.y > window.innerHeight)
+    if ((__vunoraCanvasNativeDrag !== drag && !widget) || near <= 0 || beside) {
+      drag.scrolling = false
+      return
+    }
+    var by = (last ? Math.min(now - last, 50) : 0) * (near / __VUNORA_CANVAS_DRAG_EDGE)
+    last = now
+    var box = __vunoraDragScroller(drag.el)
+    var was = box.scrollTop
+    var top = was + (up > down ? -by : by)
+    if (typeof box.scrollTo === 'function') box.scrollTo({ top: top, behavior: 'instant' })
+    else box.scrollTop = top
+    if (box.scrollTop !== was) {
+      if (widget) __vunoraPostCanvasDropTarget(drag.x, drag.y, drag.widget)
+      else __vunoraTrackCanvasDrag(drag)
+    }
+    window.requestAnimationFrame(step)
+  }
+  window.requestAnimationFrame(step)
 }
 
 function __vunoraCancelCanvasNativeDrag(suppressClick: boolean) {
@@ -2305,6 +2509,7 @@ function __vunoraSayTypingDone() {
   __vunoraPost(out, 'vunora-field-typing-done', null)
 }
 var __vunoraCanvasTextLocks: Record<string, string> = {}
+var __vunoraCanvasTextOpen: Record<string, boolean> = {}
 var __vunoraPendingCanvasRichTexts: any = {}
 var __vunoraCanvasRichBaselines: any = {}
 var __vunoraCanvasRichStateAnchor: string | null = null
@@ -2864,6 +3069,18 @@ function __vunoraStartCanvasTextEdit(el: HTMLElement) {
   try { el.focus() } catch (e) { /* noop */ }
 }
 
+function __vunoraOpenPageText(el: any, caret: any) {
+  var anchor = el.getAttribute('data-vunora-anchor') || ''
+  if (!Object.prototype.hasOwnProperty.call(__vunoraCanvasTextOpen, anchor)) return
+  if (!caret || !caret.node || caret.node.nodeType !== 3 || !el.contains(caret.node)) return
+  __vunoraStartCanvasTextEdit(el)
+  if (el.getAttribute('data-vunora-editing') !== '1') return
+  try {
+    var sel = window.getSelection()
+    if (sel) sel.collapse(caret.node, Math.min(caret.offset || 0, String(caret.node.nodeValue || '').length))
+  } catch (e) { /* caret stays at the start */ }
+}
+
 // ── Canvas field editing (editor step 2, C4) ──
 
 function __vunoraCaretAt(x: number, y: number) {
@@ -3258,6 +3475,10 @@ function initVunoraClickToEdit() {
       'box-shadow:0 -3px 0 0 rgba(16,185,129,.95)}' +
       '.vunora-canvas-mode [data-vunora-canvas-drop="after"]{' +
       'box-shadow:0 3px 0 0 rgba(16,185,129,.95)}' +
+      '.vunora-canvas-mode [data-vunora-canvas-drop="left"]{' +
+      'box-shadow:-3px 0 0 0 rgba(16,185,129,.95)}' +
+      '.vunora-canvas-mode [data-vunora-canvas-drop="right"]{' +
+      'box-shadow:3px 0 0 0 rgba(16,185,129,.95)}' +
       '.vunora-canvas-mode [data-vunora-canvas-drop="inside"]{' +
       'box-shadow:0 0 0 2px rgba(16,185,129,.95)}' +
       '.vunora-canvas-mode[data-vunora-canvas-dragging="1"] [data-vunora-anchor]{' +
@@ -3348,6 +3569,14 @@ function initVunoraClickToEdit() {
   }
   window.addEventListener('scroll', scheduleCanvasGeometry, true)
   window.addEventListener('resize', scheduleCanvasGeometry)
+  ;['load', 'transitionend', 'animationend'].forEach(function (type) {
+    document.addEventListener(type, scheduleCanvasGeometry, true)
+  })
+  if (typeof ResizeObserver !== 'undefined' && document.body) {
+    var pageSize = new ResizeObserver(scheduleCanvasGeometry)
+    pageSize.observe(document.body)
+    Array.prototype.forEach.call(document.body.children, function (child) { pageSize.observe(child) })
+  }
 
   window.addEventListener('vunora:fields-ready', function () {
     if (!alive()) return
@@ -3393,6 +3622,7 @@ function initVunoraClickToEdit() {
       }, canvasCopy)
       __vunoraApplyCanvasSelection(canvasEl.getAttribute('data-vunora-anchor') || null, undefined, undefined, undefined, undefined, canvasCopy)
       if (selectionMode === 'replace' && fieldTarget) __vunoraStartCanvasFieldEdit(fieldTarget, fieldCaret)
+      else if (selectionMode === 'replace') __vunoraOpenPageText(canvasEl, fieldCaret)
       return
     }
     if (overlayMode === 'mapping' || overlayMode === 'dynamic') {
@@ -3434,6 +3664,7 @@ function initVunoraClickToEdit() {
     if (!__vunoraInCanvas()) return
     if (!__vunoraCanvasDragAllowed) return
     if (e.button !== 0) return
+    __vunoraCanvasDragClickSuppress = false
     if (!__vunoraTrustedParentOrigin() || !__vunoraPreviewSessionId()) return
     var tgt = __vunoraGestureTarget(e)
     if (!tgt) return
@@ -3442,7 +3673,6 @@ function initVunoraClickToEdit() {
     if (!el) return
     __vunoraCanvasNativeDrag = {
       el: el,
-      parentEl: __vunoraCanvasParentEl(el),
       startX: e.clientX,
       startY: e.clientY,
       active: false,
@@ -3469,10 +3699,16 @@ function initVunoraClickToEdit() {
       if (document.documentElement) {
         document.documentElement.setAttribute('data-vunora-canvas-dragging', '1')
       }
+      try { drag.el.setPointerCapture(e.pointerId) } catch (err) { /* the drag still works inside the frame */ }
     }
-    var slot = __vunoraResolveCanvasReorder(e.clientX, e.clientY, drag)
-    drag.target = slot
-    __vunoraApplyCanvasDropIndicator(slot ? slot.el : null, slot ? slot.edge : null)
+    drag.x = e.clientX
+    drag.y = e.clientY
+    __vunoraTrackCanvasDrag(drag)
+    __vunoraScrollCanvasDrag(drag)
+  }, true)
+
+  document.addEventListener('dragstart', function (e) {
+    if (alive() && __vunoraCanvasNativeDrag) e.preventDefault()
   }, true)
 
   document.addEventListener('pointerup', function () {
@@ -3484,7 +3720,7 @@ function initVunoraClickToEdit() {
     __vunoraCancelCanvasNativeDrag(true)
     if (!wasActive) return
     if (!__vunoraInCanvas() || !__vunoraCanvasDragAllowed) return
-    if (slot) __vunoraPostCanvasReorder(drag.el, slot.el, slot.edge)
+    if (slot) __vunoraPostCanvasReorder(slot.source, slot.el, slot.edge)
   }, true)
 
   document.addEventListener('pointercancel', function () {
@@ -3682,6 +3918,13 @@ function initVunoraClickToEdit() {
       if (typeof dragPoint.y !== 'number' || !isFinite(dragPoint.y)) return
       if (typeof data.widget !== 'string' || !data.widget || data.widget.length > __VUNORA_CANVAS_MAX_WIDGET_KEY) return
       __vunoraPostCanvasDropTarget(dragPoint.x, dragPoint.y, data.widget)
+      var over = document.elementFromPoint(dragPoint.x, dragPoint.y) || document.body
+      if (!__vunoraCanvasWidgetDrag) __vunoraCanvasWidgetDrag = {}
+      __vunoraCanvasWidgetDrag.x = dragPoint.x
+      __vunoraCanvasWidgetDrag.y = dragPoint.y
+      __vunoraCanvasWidgetDrag.widget = data.widget
+      __vunoraCanvasWidgetDrag.el = over
+      __vunoraScrollCanvasDrag(__vunoraCanvasWidgetDrag)
       return
     }
     if (data.type === 'vunora-canvas-drag-end') {
@@ -3755,6 +3998,13 @@ function initVunoraClickToEdit() {
     if (data.type === 'vunora-canvas-text-locks') {
       if (!__vunoraInCanvas()) return
       if (!Array.isArray(data.locks) || data.locks.length > 1000) return
+      var openList: any = data.open === undefined ? [] : data.open
+      if (!Array.isArray(openList) || openList.length > 1000) return
+      var nextOpen: Record<string, boolean> = {}
+      for (var to = 0; to < openList.length; to++) {
+        if (typeof openList[to] !== 'string' || !openList[to] || openList[to].length > __VUNORA_CANVAS_MAX_ANCHOR) return
+        nextOpen[openList[to]] = true
+      }
       var nextLocks: Record<string, string> = {}
       for (var tl = 0; tl < data.locks.length; tl++) {
         var lockEntry = data.locks[tl]
@@ -3773,6 +4023,7 @@ function initVunoraClickToEdit() {
         }
       }
       __vunoraCanvasTextLocks = nextLocks
+      __vunoraCanvasTextOpen = nextOpen
       for (var lockAnchor in nextLocks) {
         if (!Object.prototype.hasOwnProperty.call(nextLocks, lockAnchor)) continue
         var lockTarget: any

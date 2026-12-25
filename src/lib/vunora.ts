@@ -451,12 +451,18 @@ type FieldProxy = {
   bio_description_1?: string
   bio_full_name_1?: string
   heading_1?: string
+  journeycard_company_title_1?: string
+  journeycard_company_title_2?: string
+  journeycard_company_title_3?: string
   journeycard_description_1?: string
   journeycard_description_2?: string
   journeycard_description_3?: string
   journeycard_title_1?: string
   journeycard_title_2?: string
   journeycard_title_3?: string
+  journeycard_working_dates_1?: string
+  journeycard_working_dates_2?: string
+  journeycard_working_dates_3?: string
   links_intro_1?: string
   panel_title_1?: string
   panel_title_2?: string
