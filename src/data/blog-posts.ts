@@ -9,14 +9,6 @@ export interface Post {
 
 export const posts: Post[] = [
     {
-        title: 'Rain on the window QA29 Kotleni',
-        url: 'rain-on-the-window-kotleni-qa29',
-        isNew: false,
-        isArchived: false,
-        publishedAt: '2026-12-29',
-        description: 'A view through the window after a morning shower.',
-    },
-    {
         title: 'Baking Markdown into HTML',
         url: 'baking-markdown-into-html',
         isNew: false,
