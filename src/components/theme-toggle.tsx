@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import { fetchSharedBlock, useSharedFields } from '../lib/vunora';
 
 type ThemeMode = 'light' | 'dark' | 'auto';
 
@@ -31,6 +32,8 @@ function applyMode(mode: ThemeMode) {
 }
 
 export function ThemeToggle() {
+  const sb = fetchSharedBlock('3cd95ebb5b489afe');
+  const f = useSharedFields(sb.data);
     const [mode, setMode] = useState<ThemeMode>(readMode);
 
     useEffect(() => {
@@ -48,7 +51,7 @@ export function ThemeToggle() {
 
     return (
         <span className="docs-theme-toggle">
-            <span>theme:</span>
+            <span>{f.text_1 ?? 'theme:'}</span>
             {modes.map(item => (
                 <span key={item}>
                     {item === mode ? (
