@@ -1,6 +1,9 @@
 import {badges} from '@/data/badges';
+import { fetchSharedBlock, useSharedFields } from '../lib/vunora';
 
 export function SiteFooter() {
+  const sb = fetchSharedBlock('9d281c1dc211fdcd');
+  const f = useSharedFields(sb.data);
     return (
         <footer className="docs-footer">
             <div className="docs-footer-inner">
@@ -32,7 +35,7 @@ export function SiteFooter() {
                     })}
                 </div>
                 <div className="docs-footer-row">
-                    <span>made with love</span>
+                    <span>{f.text_1 ?? 'made with love'}</span>
                     <span>{APP_VERSION}</span>
                 </div>
             </div>

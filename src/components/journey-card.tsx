@@ -1,3 +1,4 @@
+import { fetchPage, useFields, useVunoraEditScope } from '../lib/vunora';
 interface JourneyCardProps {
     title: string;
     companyTitle: string | undefined;
@@ -7,6 +8,9 @@ interface JourneyCardProps {
 }
 
 export function JourneyCard(props: JourneyCardProps) {
+  const { data: cmsPage } = fetchPage('root-page');
+  const f = useFields(cmsPage);
+  useVunoraEditScope(cmsPage, "src/components/journey-card.tsx");
     return (
         <article>
             <b>{props.title}</b>
@@ -15,7 +19,7 @@ export function JourneyCard(props: JourneyCardProps) {
                 {props.companyTitle && (
                     <>
                         {' '}
-                        at{' '}
+                        {f.journey_card_text_1 ?? 'at'}{' '}
                         {props.companyUrl ? (
                             <a href={props.companyUrl}>{props.companyTitle}</a>
                         ) : (
