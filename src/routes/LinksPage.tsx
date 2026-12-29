@@ -8,7 +8,7 @@ export function LinksPage() {
   const f = useFields(cmsPage);
   useVunoraEditScope(cmsPage, "src/routes/LinksPage.tsx");
     useEffect(() => {
-        document.title = 'kotleni — links';
+        document.title = 'kotleni — links and contact information for QA29';
     }, []);
 
     const sections: VunoraSectionMap = {
@@ -18,7 +18,7 @@ export function LinksPage() {
                 <div className="docs-kicker">
                     <span className="docs-accent">{f.text_1 ?? 'links'}</span>
                 </div>
-                <h1 className="docs-page-title">{f.heading_1 ?? 'Links. QA29 Mine'}</h1>
+                <h1 className="docs-page-title">{f.heading_1 ?? 'Links.'}</h1>
                 <p className="docs-lead">{f.links_intro_1 ?? linksIntro}</p>
             </header>
       ),
