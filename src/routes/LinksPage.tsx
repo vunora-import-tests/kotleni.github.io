@@ -18,7 +18,7 @@ export function LinksPage() {
                 <div className="docs-kicker">
                     <span className="docs-accent">{f.text_1 ?? 'links'}</span>
                 </div>
-                <h1 className="docs-page-title">{f.heading_1 ?? 'Links.'}</h1>
+                <h1 className="docs-page-title">{f.heading_1 ?? 'Links. QA29 draft'}</h1>
                 <p className="docs-lead">{f.links_intro_1 ?? linksIntro}</p>
             </header>
       ),
